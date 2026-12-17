@@ -171,6 +171,7 @@
             <button class="btn" id="btnAcceso" type="submit" style="flex:0 1 220px">Entrar 💌</button>
             <button class="btn verde" id="btnRegistro" type="button" style="flex:0 1 220px">Primera vez ✨</button>
           </div>
+          <p style="margin:12px 0 0"><a href="#" id="lnkOlvide" style="color:var(--rojo);font-size:.92rem">¿Olvidaste tu contraseña?</a></p>
         </form>
         <div id="msgAcceso" class="msg"></div>
       </div>
@@ -283,6 +284,16 @@ $("formAcceso").addEventListener("submit", async e => {
   if (error) msg("msgAcceso", /invalid/i.test(error.message)
     ? "Correo o contraseña incorrectos. Si es tu primera vez, pulsa \"Primera vez\"." : "No se pudo entrar: "+error.message, "err");
 });
+$("lnkOlvide").onclick = async e => {
+  e.preventDefault();
+  const email = $("correo").value.trim().toLowerCase();
+  if (!PERSONAS[email]) return msg("msgAcceso","Escribe primero tu correo arriba y vuelve a pulsar aquí. ✉️","err");
+  msg("msgAcceso","Enviando correo…");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) msg("msgAcceso", /rate limit/i.test(error.message)
+    ? "Se enviaron muchos correos seguidos. Espera una hora y vuelve a intentarlo. ⏳" : "No se pudo enviar: "+error.message, "err");
+  else msg("msgAcceso","Te enviamos un correo. Ábrelo (revisa spam) y podrás poner una contraseña nueva 🔑","ok");
+};
 $("btnRegistro").onclick = async () => {
   const d = datosAcceso(); if (!d) return;
   bloquear(true); msg("msgAcceso","Creando tu buzón…");
@@ -403,7 +414,14 @@ $("formNuevo").addEventListener("submit", async e => {
 
 if (sb) {
   sb.auth.getSession().then(({data}) => mostrar(data.session));
-  sb.auth.onAuthStateChange((_ev, s) => mostrar(s));
+  sb.auth.onAuthStateChange((ev, s) => {
+    mostrar(s);
+    if (ev === "PASSWORD_RECOVERY") {
+      $("formClave").classList.remove("oculto");
+      msg("msgClave","Escribe tu nueva contraseña y pulsa Guardar 🔑","ok");
+      $("nuevaClave").focus();
+    }
+  });
 }
 
 // Cuenta regresiva
