@@ -157,14 +157,20 @@
       <p class="sub">Navidad 2026 · solo para nosotros dos</p>
       <div class="manuscrito">
         <p>Aquí guardamos dos cartas: una que yo te escribo a ti y otra que tú me escribes a mí. En cada una van nuestras palabras y los regalitos que nos gustaría recibir esta Navidad. 🎁</p>
-        <p>Nadie más puede abrirlas. Para leer la tuya, escribe tu correo y te llegará un enlace mágico. ✨</p>
+        <p>Nadie más puede abrirlas. Para leer la tuya, entra con tu correo y tu contraseña. ✨</p>
       </div>
       <div class="acceso">
         <h2>🔒 Abrir mi buzón</h2>
-        <p>Escribe tu correo y revisa tu bandeja de entrada.</p>
-        <form id="formAcceso" class="fila">
-          <input id="correo" type="email" placeholder="tu-correo@gmail.com" required autocomplete="email">
-          <button class="btn" id="btnAcceso" type="submit">Enviar enlace ✉️</button>
+        <p>Escribe tu correo y tu contraseña. Si es tu primera vez, inventa una y pulsa <b>"Primera vez"</b>.</p>
+        <form id="formAcceso">
+          <div class="fila" style="margin-bottom:10px">
+            <input id="correo" type="email" placeholder="tu-correo@gmail.com" required autocomplete="email">
+            <input id="clave" type="password" placeholder="contraseña (mín. 6)" required minlength="6" autocomplete="current-password">
+          </div>
+          <div class="fila" style="justify-content:center">
+            <button class="btn" id="btnAcceso" type="submit" style="flex:0 1 220px">Entrar 💌</button>
+            <button class="btn verde" id="btnRegistro" type="button" style="flex:0 1 220px">Primera vez ✨</button>
+          </div>
         </form>
         <div id="msgAcceso" class="msg"></div>
       </div>
@@ -174,7 +180,18 @@
     <section id="vistaDentro" class="oculto">
       <div class="barra">
         <span>Hola, <b id="quien"></b> 🎄</span>
-        <button class="btn fantasma chico" id="btnSalir">Cerrar sesión</button>
+        <span style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn fantasma chico" id="btnClave">🔑 Mi contraseña</button>
+          <button class="btn fantasma chico" id="btnSalir">Cerrar sesión</button>
+        </span>
+      </div>
+      <form id="formClave" class="nuevo oculto" style="margin-top:6px">
+        <h3>🔑 Poner o cambiar mi contraseña</h3>
+        <div class="fila"><input id="nuevaClave" type="password" minlength="6" required placeholder="Nueva contraseña (mín. 6)" autocomplete="new-password">
+        <button class="btn verde" type="submit" style="flex:0 0 auto">Guardar</button></div>
+        <div id="msgClave" class="msg"></div>
+      </form>
+      <div style="display:none">
       </div>
       <div class="tabs">
         <button class="tab activa" data-v="leer" id="tabLeer">📬 Mi carta</button>
@@ -250,17 +267,39 @@ function mostrar(sesion){
   }
 }
 
+function datosAcceso(){
+  const email = $("correo").value.trim().toLowerCase(), password = $("clave").value;
+  if (!PERSONAS[email]) { msg("msgAcceso","Lo siento, estas cartas son solo para dos personas. 🎅","err"); return null; }
+  if (password.length < 6) { msg("msgAcceso","La contraseña debe tener al menos 6 caracteres.","err"); return null; }
+  return { email, password };
+}
+function bloquear(v){ $("btnAcceso").disabled = v; $("btnRegistro").disabled = v; }
 $("formAcceso").addEventListener("submit", async e => {
   e.preventDefault();
-  const email = $("correo").value.trim().toLowerCase();
-  if (!PERSONAS[email]) return msg("msgAcceso","Lo siento, estas cartas son solo para dos personas. 🎅","err");
-  $("btnAcceso").disabled = true;
-  const { error } = await sb.auth.signInWithOtp({ email, options:{ emailRedirectTo: location.origin + location.pathname } });
-  $("btnAcceso").disabled = false;
-  if (error) msg("msgAcceso","No se pudo enviar: "+error.message,"err");
-  else msg("msgAcceso","¡Listo! Revisa tu correo (y la carpeta de spam) y abre el enlace mágico ✨","ok");
+  const d = datosAcceso(); if (!d) return;
+  bloquear(true); msg("msgAcceso","Abriendo tu buzón…");
+  const { error } = await sb.auth.signInWithPassword(d);
+  bloquear(false);
+  if (error) msg("msgAcceso", /invalid/i.test(error.message)
+    ? "Correo o contraseña incorrectos. Si es tu primera vez, pulsa \"Primera vez\"." : "No se pudo entrar: "+error.message, "err");
 });
+$("btnRegistro").onclick = async () => {
+  const d = datosAcceso(); if (!d) return;
+  bloquear(true); msg("msgAcceso","Creando tu buzón…");
+  const { data, error } = await sb.auth.signUp(d);
+  bloquear(false);
+  if (error) return msg("msgAcceso", /already|registered/i.test(error.message)
+    ? "Ya tienes cuenta: usa \"Entrar\" con tu contraseña." : "No se pudo crear: "+error.message, "err");
+  if (!data.session) msg("msgAcceso","Ya tienes cuenta: usa \"Entrar\" con tu contraseña.","err");
+};
 $("btnSalir").onclick = () => sb.auth.signOut();
+$("btnClave").onclick = () => $("formClave").classList.toggle("oculto");
+$("formClave").addEventListener("submit", async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.updateUser({ password: $("nuevaClave").value });
+  if (error) return msg("msgClave","No se pudo guardar: "+error.message,"err");
+  e.target.reset(); msg("msgClave","¡Contraseña guardada! Ya puedes entrar con ella 🔑","ok");
+});
 
 document.querySelector(".tabs").addEventListener("click", e => {
   const b = e.target.closest(".tab"); if (!b) return;
